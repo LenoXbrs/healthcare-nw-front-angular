@@ -117,4 +117,20 @@ export class TriageService {
   chamar(id: number, sala: string): Observable<TriageDetail> {
     return this.http.post<TriageDetail>(`${this.gatewayUrl}/triagem/${id}/chamar?sala=${encodeURIComponent(sala)}`, {});
   }
+
+  salvarSalaMedico(medicoId: number, sala: string): Observable<any> {
+    return this.http.put<any>(`${this.gatewayUrl}/triagem/medicos/${medicoId}/sala?sala=${encodeURIComponent(sala)}`, {});
+  }
+
+  obterSalaMedico(medicoId: number): Observable<{ medicoId: number, sala: string }> {
+    return this.http.get<{ medicoId: number, sala: string }>(`${this.gatewayUrl}/triagem/medicos/${medicoId}/sala`);
+  }
+
+  removerSalaMedico(medicoId: number): Observable<any> {
+    return this.http.delete<any>(`${this.gatewayUrl}/triagem/medicos/${medicoId}/sala`);
+  }
+
+  listarSalasMedicos(): Observable<Array<{ medicoId: number, sala: string }>> {
+    return this.http.get<Array<{ medicoId: number, sala: string }>>(`${this.gatewayUrl}/triagem/medicos/salas`);
+  }
 }

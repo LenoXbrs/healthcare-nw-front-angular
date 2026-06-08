@@ -54,9 +54,13 @@ import { AuthService } from '../../core/services/auth.service';
                 <div class="flex flex-wrap items-center gap-3 mt-1">
                   <h3 class="text-lg font-bold text-slate-100 font-sans tracking-wide">{{ paciente()?.nome }}</h3>
                   @if (!isSigned()) {
-                    <div class="flex items-center gap-1.5 bg-black/20 px-2.5 py-1 rounded-lg border border-slate-600/10">
-                      <input type="text" [(ngModel)]="salaAtendimento" (change)="saveSala()" placeholder="Sala" class="bg-transparent text-xs font-mono text-cyber-teal w-20 focus:outline-none border-b border-slate-600/30 text-center" />
-                      <button (click)="chamarPacienteAtual()" class="px-2.5 py-0.5 bg-cyber-teal/10 hover:bg-cyber-teal/20 text-cyber-teal border border-cyber-teal/30 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-all">
+                    <div class="flex items-center gap-2 bg-black/20 px-2.5 py-1.5 rounded-lg border border-slate-600/10">
+                      @if (salaAtendimento) {
+                        <span class="text-xs font-mono text-slate-400">Sala: <span class="font-bold text-cyber-teal">{{ salaAtendimento }}</span></span>
+                      } @else {
+                        <span class="text-xs font-mono text-triage-critical font-bold">Sem Consultório Registrado</span>
+                      }
+                      <button (click)="chamarPacienteAtual()" [disabled]="!salaAtendimento" class="px-2.5 py-0.5 bg-cyber-teal/10 hover:bg-cyber-teal/20 text-cyber-teal border border-cyber-teal/30 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-all disabled:opacity-40">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                         </svg>
@@ -235,8 +239,8 @@ import { AuthService } from '../../core/services/auth.service';
                     }
                   </button>
                 } @else {
-                  <button (click)="chamarProximo()" [disabled]="callingNext()"
-                          class="btn-secondary h-11 px-5 rounded-lg text-sm border border-cyber-teal/30 text-cyber-teal hover:bg-cyber-teal/10 flex items-center gap-2 transition-all">
+                  <button (click)="chamarProximo()" [disabled]="callingNext() || !salaAtendimento"
+                          class="btn-secondary h-11 px-5 rounded-lg text-sm border border-cyber-teal/30 text-cyber-teal hover:bg-cyber-teal/10 flex items-center gap-2 transition-all disabled:opacity-40">
                     @if (callingNext()) {
                       <span class="w-4 h-4 border-2 border-cyber-teal border-t-transparent rounded-full animate-spin"></span>
                       <span>Buscando próximo...</span>
@@ -358,6 +362,22 @@ export class Consultation implements OnInit {
         const tId = Number(params['triagemId']);
         this.triageId.set(tId);
         this.iniciarProntuario(tId);
+      }
+    });
+    this.loadMedicoSala();
+  }
+
+  loadMedicoSala() {
+    const medicoId = this.currentUser()?.usuarioId || 3;
+    this.triageService.obterSalaMedico(medicoId).subscribe({
+      next: (res) => {
+        if (res && res.sala) {
+          this.salaAtendimento = res.sala;
+          localStorage.setItem('medico_sala', res.sala);
+        }
+      },
+      error: (err) => {
+        console.warn('Erro ao obter sala do médico do backend:', err);
       }
     });
   }
@@ -574,16 +594,12 @@ export class Consultation implements OnInit {
     });
   }
 
-  salaAtendimento = localStorage.getItem('medico_sala') || 'Consultório 1';
+  salaAtendimento = localStorage.getItem('medico_sala') || '';
   callingNext = signal(false);
-
-  saveSala() {
-    localStorage.setItem('medico_sala', this.salaAtendimento);
-  }
 
   chamarPacienteAtual() {
     const t = this.triage();
-    if (!t) return;
+    if (!t || !this.salaAtendimento) return;
     const sala = this.salaAtendimento;
     this.triageService.chamar(t.id, sala).subscribe({
       next: (res) => {
@@ -627,6 +643,7 @@ export class Consultation implements OnInit {
         });
 
         const nextTriage = sorted[0];
+        if (!this.salaAtendimento) return;
         const sala = this.salaAtendimento;
 
         this.triageService.chamar(nextTriage.id, sala).subscribe({

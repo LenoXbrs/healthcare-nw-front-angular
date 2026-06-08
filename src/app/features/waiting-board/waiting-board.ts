@@ -1,6 +1,6 @@
 import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TriageService, TriageItem } from '../../core/services/triage.service';
+import { TriageService, TriageItem, Paciente } from '../../core/services/triage.service';
 import { TriageBadge } from '../../shared/components/triage-badge';
 import { Router } from '@angular/router';
 
@@ -43,7 +43,7 @@ import { Router } from '@angular/router';
             <div class="p-6 bg-navy-deep/80 border-2 border-cyber-teal rounded-2xl shadow-glow-teal flex flex-col items-center justify-center text-center flex-1 min-h-[200px]">
               <span class="text-xs font-mono text-cyber-teal uppercase tracking-widest">PACIENTE CHAMADO</span>
               <h3 class="text-4xl font-extrabold text-slate-100 mt-2 font-sans tracking-wide">
-                {{ lastCalled()?.nome || 'Aguardando Chamada...' }}
+                {{ getPatientName(lastCalled()?.pacienteId) || 'Aguardando Chamada...' }}
               </h3>
               <div class="mt-4 px-6 py-2 bg-cyber-teal text-obsidian font-mono font-extrabold text-lg rounded-xl">
                 {{ lastCalled()?.local || 'SALA DE ATENDIMENTO' }}
@@ -52,10 +52,10 @@ import { Router } from '@angular/router';
 
             <!-- Chamadas Anteriores (Histórico) -->
             <div class="flex flex-col gap-2">
-              @for (c of prevCalls; track c.id) {
+              @for (c of prevCalls(); track c.id) {
                 <div class="p-3 bg-navy-deep/40 border border-slate-600/10 rounded-xl flex items-center justify-between">
                   <div>
-                    <h4 class="text-sm font-bold text-slate-200">{{ c.nome }}</h4>
+                    <h4 class="text-sm font-bold text-slate-200">{{ getPatientName(c.pacienteId) }}</h4>
                     <span class="text-[10px] font-mono text-slate-400">Classificação: {{ c.prioridade }}</span>
                   </div>
                   <div class="px-3 py-1 bg-black/30 border border-slate-600/15 font-mono text-xs font-bold text-slate-300 rounded-lg">
@@ -90,7 +90,7 @@ import { Router } from '@angular/router';
                   <div class="flex items-center gap-4 pl-2">
                     <!-- Nome anonimizado (proteção a dados sensíveis) -->
                     <span class="text-sm font-bold text-slate-200 font-mono">
-                      {{ getInitials(item.pacienteId) }}
+                      {{ getPatientInitials(item.pacienteId) }}
                     </span>
                     <app-triage-badge [priority]="item.prioridade" size="sm"></app-triage-badge>
                   </div>
@@ -120,11 +120,11 @@ export class WaitingBoard implements OnInit, OnDestroy {
 
   currentTime = signal('');
   waitingQueue = signal<TriageItem[]>([]);
-  patientsCache = signal<Record<number, string>>({}); // patientId -> initials
+  patientsCache = signal<Record<number, Paciente>>({}); // patientId -> Paciente
 
   // Real calling state
-  prevCalls: Array<{ id: number; nome: string; local: string; prioridade: string }> = [];
-  lastCalled = signal<{ nome: string; local: string; prioridade: string } | null>(null);
+  prevCalls = signal<Array<{ id: number; pacienteId: number; local: string; prioridade: string }>>([]);
+  lastCalled = signal<{ pacienteId: number; local: string; prioridade: string } | null>(null);
 
   private clockInterval: any;
   private pollingInterval: any;
@@ -180,13 +180,12 @@ export class WaitingBoard implements OnInit, OnDestroy {
         .filter(t => t.chamado && t.chamadoEm)
         .sort((a, b) => new Date(b.chamadoEm!).getTime() - new Date(a.chamadoEm!).getTime());
 
-      // Cache patient names and compute initials
+      // Cache patient names
       const allActive = [...sortedList, ...calledList];
       allActive.forEach(t => {
         if (!this.patientsCache()[t.pacienteId]) {
           this.triageService.buscarPacientePorId(t.pacienteId).subscribe(p => {
-            const initials = this.computeInitials(p.nome);
-            this.patientsCache.update(c => ({ ...c, [t.pacienteId]: initials }));
+            this.patientsCache.update(c => ({ ...c, [t.pacienteId]: p }));
           });
         }
       });
@@ -202,20 +201,20 @@ export class WaitingBoard implements OnInit, OnDestroy {
         }
 
         this.lastCalled.set({
-          nome: this.getInitials(latest.pacienteId),
+          pacienteId: latest.pacienteId,
           local: latest.salaChamada || 'SALA DE ATENDIMENTO',
           prioridade: latest.prioridade || 'VERDE'
         });
 
-        this.prevCalls = calledList.slice(1, 4).map(t => ({
+        this.prevCalls.set(calledList.slice(1, 4).map(t => ({
           id: t.id,
-          nome: this.getInitials(t.pacienteId),
+          pacienteId: t.pacienteId,
           local: t.salaChamada || 'SALA DE ATENDIMENTO',
           prioridade: t.prioridade || 'VERDE'
-        }));
+        })));
       } else {
         this.lastCalled.set(null);
-        this.prevCalls = [];
+        this.prevCalls.set([]);
       }
     });
   }
@@ -249,8 +248,7 @@ export class WaitingBoard implements OnInit, OnDestroy {
     setTimeout(() => {
       try {
         this.triageService.buscarPacientePorId(pacienteId).subscribe(p => {
-          const initials = this.computeInitials(p.nome);
-          const speakText = `Atenção. Paciente ${initials.replace(/\./g, '')}, favor dirigir-se ao ${sala}`;
+          const speakText = `Atenção. Paciente ${p.nome}, favor dirigir-se ao ${sala}`;
           const utterance = new SpeechSynthesisUtterance(speakText);
           utterance.lang = 'pt-BR';
           utterance.rate = 0.95;
@@ -263,14 +261,21 @@ export class WaitingBoard implements OnInit, OnDestroy {
   }
 
   computeInitials(name: string): string {
-    if (!name) return 'P. C.';
+    if (!name) return '';
     const parts = name.trim().toUpperCase().split(/\s+/);
     if (parts.length === 1) return parts[0];
     return parts.map(p => p[0] + '.').join(' ');
   }
 
-  getInitials(pacienteId: number): string {
-    return this.patientsCache()[pacienteId] || 'P. C.';
+  getPatientInitials(pacienteId?: number): string {
+    if (pacienteId === undefined) return '';
+    const p = this.patientsCache()[pacienteId];
+    return p ? this.computeInitials(p.nome) : '...';
+  }
+
+  getPatientName(pacienteId?: number): string {
+    if (pacienteId === undefined) return '';
+    return this.patientsCache()[pacienteId]?.nome || 'Carregando...';
   }
 
   formatTime(timeStr: string): string {

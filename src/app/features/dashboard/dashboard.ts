@@ -115,6 +115,48 @@ import { VitalSign } from '../../shared/components/vital-sign';
             <p class="text-xs text-slate-400">Gerenciamento de fila clínica e tempo de espera do paciente em tempo real.</p>
           </div>
 
+          <!-- Check-in do Consultório (Apenas para Médicos) -->
+          @if (isMedico()) {
+            <div class="glass-card p-5 rounded-2xl border-2 mb-6"
+                 [ngClass]="salaAtendimento ? 'border-cyber-teal/30 bg-cyber-teal/5' : 'border-slate-600/30 bg-slate-600/5'">
+              <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl flex items-center justify-center bg-black/30 text-cyber-teal">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 class="text-sm font-bold text-slate-100">Check-in de Consultório</h3>
+                    @if (salaAtendimento) {
+                      <p class="text-xs text-slate-300 mt-0.5">Você está alocado no <span class="font-extrabold text-cyber-teal">{{ salaAtendimento }}</span>.</p>
+                    } @else {
+                      <p class="text-xs text-slate-400 mt-0.5">Nenhum consultório registrado. Por favor, registre sua entrada para realizar atendimentos.</p>
+                    }
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                  @if (salaAtendimento) {
+                    <button (click)="checkOutSala()" class="btn-secondary w-full sm:w-auto px-4 py-2 text-xs rounded-lg border border-triage-critical/30 text-triage-critical hover:bg-triage-critical/10 transition-all font-bold">
+                      Registrar Saída (Check-out)
+                    </button>
+                  } @else {
+                    <select [(ngModel)]="salaSelecionada" class="form-input text-xs h-9 py-1 px-2.5 w-44 bg-black/40 border-slate-600/30 rounded-lg text-slate-200 focus:outline-none focus:border-cyber-teal">
+                      <option value="">Selecione uma sala livre...</option>
+                      @for (s of obterSalasLivres(); track s) {
+                        <option [value]="s">{{ s }}</option>
+                      }
+                    </select>
+                    <button (click)="checkInSala()" [disabled]="!salaSelecionada" class="btn-primary w-full sm:w-auto px-4 py-2 text-xs rounded-lg font-bold disabled:opacity-50">
+                      Registrar Entrada (Check-in)
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
           <!-- KPI Cards Grid -->
           <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
             <!-- Total na fila -->
@@ -291,19 +333,25 @@ import { VitalSign } from '../../shared/components/vital-sign';
               <!-- Se médico logado e triage em andamento/classificada -->
               @if (isMedico() && dt.status === 'EM_ATENDIMENTO') {
                 <div class="flex flex-col gap-2">
-                  <div class="flex items-center gap-2 mb-1.5">
-                    <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Sala de Atendimento:</label>
-                    <input type="text" [(ngModel)]="salaAtendimento" class="form-input text-xs h-7 py-1 px-2.5 w-32 ml-auto text-right bg-black/30 border-slate-600/20 rounded-md" />
-                  </div>
+                  @if (!salaAtendimento) {
+                    <div class="p-3 bg-triage-critical/10 border border-triage-critical/20 rounded-xl text-triage-critical text-center text-xs font-mono mb-2">
+                      Atenção: Faça check-in em uma sala no painel para realizar atendimentos.
+                    </div>
+                  } @else {
+                    <div class="flex items-center gap-2 mb-2 p-2.5 bg-cyber-teal/5 border border-cyber-teal/15 rounded-xl">
+                      <span class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Seu consultório ativo:</span>
+                      <span class="text-xs font-mono font-extrabold text-cyber-teal ml-auto">{{ salaAtendimento }}</span>
+                    </div>
+                  }
 
-                  <button (click)="chamarPaciente(dt.id)" class="btn-secondary w-full h-11 rounded-lg text-sm flex items-center justify-center gap-2 border border-cyber-teal/40 text-cyber-teal hover:bg-cyber-teal/10 transition-all">
+                  <button (click)="chamarPaciente(dt.id)" [disabled]="!salaAtendimento" class="btn-secondary w-full h-11 rounded-lg text-sm flex items-center justify-center gap-2 border border-cyber-teal/40 text-cyber-teal hover:bg-cyber-teal/10 transition-all disabled:opacity-40">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                     </svg>
                     <span>{{ dt.chamado ? 'Chamar Novamente' : 'Chamar Paciente' }}</span>
                   </button>
 
-                  <button (click)="iniciarAtendimentoMedico(dt.id)" class="btn-primary w-full h-11 rounded-lg text-sm flex items-center justify-center gap-2">
+                  <button (click)="iniciarAtendimentoMedico(dt.id)" [disabled]="!salaAtendimento" class="btn-primary w-full h-11 rounded-lg text-sm flex items-center justify-center gap-2 disabled:opacity-40">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
                     </svg>
@@ -340,6 +388,11 @@ export class Dashboard implements OnInit, OnDestroy {
   readonly currentTime = signal('');
   readonly currentUser = this.authService.currentUser;
   
+  salaAtendimento = localStorage.getItem('medico_sala') || '';
+  salaSelecionada = '';
+  todasAsSalas = ['Consultório 1', 'Consultório 2', 'Consultório 3', 'Consultório 4', 'Consultório 5'];
+  salasOcupadas = signal<Record<number, string>>({}); // medicoId -> sala
+
   readonly triagens = signal<TriageItem[]>([]);
   readonly patientsCache = signal<Record<number, string>>({}); // cache patientId -> name
   readonly loadingTriagens = signal(false);
@@ -376,8 +429,93 @@ export class Dashboard implements OnInit, OnDestroy {
     this.clockInterval = setInterval(() => this.updateClock(), 1000);
 
     this.loadTriagens();
+    this.loadSalasOcupadas();
+    
     // Poll queue every 15s to represent real-time dashboard
-    this.pollingInterval = setInterval(() => this.loadTriagens(), 15000);
+    this.pollingInterval = setInterval(() => {
+      this.loadTriagens();
+      this.loadSalasOcupadas();
+    }, 15000);
+
+    this.loadMedicoSala();
+  }
+
+  loadMedicoSala() {
+    const medicoId = this.currentUser()?.usuarioId;
+    if (medicoId) {
+      this.triageService.obterSalaMedico(medicoId).subscribe({
+        next: (res) => {
+          if (res && res.sala) {
+            this.salaAtendimento = res.sala;
+            localStorage.setItem('medico_sala', res.sala);
+          } else {
+            this.salaAtendimento = '';
+            localStorage.removeItem('medico_sala');
+          }
+        },
+        error: (err) => {
+          console.warn('Erro ao obter sala do médico do backend:', err);
+          this.salaAtendimento = '';
+        }
+      });
+    }
+  }
+
+  loadSalasOcupadas() {
+    this.triageService.listarSalasMedicos().subscribe({
+      next: (list) => {
+        const occupied: Record<number, string> = {};
+        list.forEach(item => {
+          occupied[item.medicoId] = item.sala;
+        });
+        this.salasOcupadas.set(occupied);
+      },
+      error: (err) => {
+        console.warn('Erro ao obter salas ocupadas:', err);
+      }
+    });
+  }
+
+  obterSalasLivres(): string[] {
+    const occupiedList = Object.entries(this.salasOcupadas())
+      .filter(([medId]) => Number(medId) !== this.currentUser()?.usuarioId)
+      .map(([_, room]) => room);
+    
+    return this.todasAsSalas.filter(s => !occupiedList.includes(s));
+  }
+
+  checkInSala() {
+    if (!this.salaSelecionada) return;
+    const medicoId = this.currentUser()?.usuarioId;
+    if (medicoId) {
+      this.triageService.salvarSalaMedico(medicoId, this.salaSelecionada).subscribe({
+        next: () => {
+          this.salaAtendimento = this.salaSelecionada;
+          localStorage.setItem('medico_sala', this.salaSelecionada);
+          this.salaSelecionada = '';
+          this.loadSalasOcupadas();
+        },
+        error: (err) => {
+          console.error('Erro ao registrar entrada no consultório:', err);
+        }
+      });
+    }
+  }
+
+  checkOutSala() {
+    const medicoId = this.currentUser()?.usuarioId;
+    if (medicoId) {
+      this.triageService.removerSalaMedico(medicoId).subscribe({
+        next: () => {
+          this.salaAtendimento = '';
+          localStorage.removeItem('medico_sala');
+          this.loadSalasOcupadas();
+        },
+        error: (err) => {
+          console.error('Erro ao registrar saída do consultório:', err);
+        }
+      });
+    }
   }
 
   ngOnDestroy() {
@@ -564,10 +702,8 @@ export class Dashboard implements OnInit, OnDestroy {
     this.router.navigate(['/triagem'], { queryParams: { triagemId } });
   }
 
-  salaAtendimento = localStorage.getItem('medico_sala') || 'Consultório 1';
-
   chamarPaciente(triageId: number) {
-    localStorage.setItem('medico_sala', this.salaAtendimento);
+    if (!this.salaAtendimento) return;
     this.triageService.chamar(triageId, this.salaAtendimento).subscribe({
       next: () => {
         this.loadTriagens();
